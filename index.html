@@ -108,6 +108,11 @@ main{display:grid;grid-template-columns:minmax(360px,460px) 1fr;min-height:0}
   <div class="filters">
     <label for="fPrice">Max each <input type="range" id="fPrice" min="1200" max="1800" step="25" value="1700"><output id="oPrice"></output></label>
     <label for="fCommute">Max commute <input type="range" id="fCommute" min="10" max="50" step="5" value="35"><output id="oCommute"></output></label>
+    <label for="fBeds">Bedrooms
+      <select id="fBeds">
+        <option value="2+">2 or more</option>
+        <option value="2">Exactly 2</option>
+      </select></label>
     <label for="fLease">Lease
       <select id="fLease">
         <option value="ok">6 months OK or unknown</option>
@@ -273,6 +278,7 @@ function visible(){
     if(hidden.has(o.key)) return false;
     if(o.pp>maxP||o.c.min>maxC) return false;
     if(o.beds<2) return o.riskLevel===2 && !hideScam;
+    if($("fBeds").value==="2"&&o.beds!==2) return false;
     if(lf==="good"&&o.fit!=="good") return false;
     if(lf==="ok"&&(o.fit==="bad"||o.fit==="short")) return false;
     if(hideScam&&o.riskLevel===2) return false;
@@ -345,7 +351,7 @@ $("list").addEventListener("click",e=>{
 });
 $("list").addEventListener("mouseover",e=>{const c=e.target.closest(".card"); if(c) hoverPin(c.dataset.k,true);});
 $("list").addEventListener("mouseout",e=>{const c=e.target.closest(".card"); if(c&&!c.contains(e.relatedTarget)) hoverPin(c.dataset.k,false);});
-for(const id of ["fPrice","fCommute","fLease","fSort","fScam"]) $(id).addEventListener("input",render);
+for(const id of ["fPrice","fCommute","fBeds","fLease","fSort","fScam"]) $(id).addEventListener("input",render);
 for(const [id,v] of [["tAll","all"],["tSaved","saved"],["tHidden","hidden"]]) $(id).addEventListener("click",()=>{view=v; for(const t of ["tAll","tSaved","tHidden"]) $(t).setAttribute("aria-pressed",t===id); render();});
 
 // lightbox
