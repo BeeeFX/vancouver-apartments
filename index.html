@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vancouver Apartment Finder</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+:root{
+  --bg:#f3f5f5; --panel:#ffffff; --fg:#15201f; --muted:#5d6c6a; --line:#dde4e3;
+  --accent:#0e6b62; --accent-soft:#dcefeb; --sel:#c2410c; --sel-soft:#fff1e8;
+  --good:#1f7a3a; --good-soft:#e1f3e6; --warn:#9a5b00; --warn-soft:#fcefd8; --bad:#b3261e; --bad-soft:#fbe3e0;
+  --f:"Inter","Segoe UI",system-ui,sans-serif; --fd:"Space Grotesk","Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{font-family:var(--f);font-size:14px;color:var(--fg);background:var(--bg);display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+button,select,input{font:inherit}
+a{color:var(--accent)}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+header h1{font-family:var(--fd);font-size:1.15rem;margin:0;white-space:nowrap}
+header .sub{color:var(--muted);font-size:.8rem}
+.filters{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-left:auto}
+.filters label{display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--muted);white-space:nowrap}
+.filters output{font-variant-numeric:tabular-nums;color:var(--fg);font-weight:600;min-width:3.6em}
+.filters select{padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg)}
+input[type=range]{accent-color:var(--accent);width:110px}
+main{display:grid;grid-template-columns:minmax(360px,460px) 1fr;min-height:0}
+#listWrap{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--bg)}
+.listHead{padding:8px 14px;display:flex;justify-content:space-between;align-items:center;font-size:.82rem;color:var(--muted);border-bottom:1px solid var(--line);background:var(--panel)}
+.listHead .tabs{display:flex;gap:4px}
+.tab{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;cursor:pointer;color:var(--muted)}
+.tab[aria-pressed=true]{background:var(--fg);color:var(--panel);border-color:var(--fg)}
+#list{overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
+.card{flex-shrink:0;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;transition:box-shadow .15s,border-color .15s}
+.card:hover{border-color:#b9c7c5}
+.card.sel{border-color:var(--sel);box-shadow:0 0 0 2px var(--sel)}
+.card.flash{animation:flash 1.2s}
+@keyframes flash{0%{background:var(--sel-soft)}100%{background:var(--panel)}}
+.photos{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,1fr);gap:2px;height:160px;overflow:hidden;background:var(--line)}
+.photos img{width:100%;height:100%;min-height:0;object-fit:cover;display:block;background:#e9eeed;cursor:zoom-in}
+.photos img:first-child{grid-row:1 / 3}
+.photos.n1{grid-template-columns:minmax(0,1fr)}
+.photos.n2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+.photos.n2 img:first-child{grid-row:auto}
+.nophoto{height:70px;display:grid;place-items:center;color:var(--muted);font-size:.8rem;background:repeating-linear-gradient(45deg,#eef2f1,#eef2f1 8px,#e6ecea 8px,#e6ecea 16px)}
+.body{padding:10px 12px 12px;display:grid;gap:6px}
+.top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.title{font-weight:600;line-height:1.3;min-width:0}
+.where{color:var(--muted);font-size:.8rem}
+.price{text-align:right;white-space:nowrap}
+.pp{font-family:var(--fd);font-size:1.2rem;font-weight:700;font-variant-numeric:tabular-nums}
+.tot{font-size:.75rem;color:var(--muted)}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{font-size:.74rem;padding:2px 8px;border-radius:999px;background:#eef2f1;white-space:nowrap}
+.chip.good{background:var(--good-soft);color:var(--good)} .chip.warn{background:var(--warn-soft);color:var(--warn)} .chip.bad{background:var(--bad-soft);color:var(--bad)} .chip.acc{background:var(--accent-soft);color:var(--accent)}
+.note{font-size:.82rem;background:var(--accent-soft);border-radius:6px;padding:6px 8px}
+.note.pick{background:#fff6d6}
+.desc{font-size:.8rem;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.scam{font-size:.8rem;color:var(--bad);background:var(--bad-soft);border-radius:6px;padding:6px 8px}
+.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:3px 9px;cursor:pointer;font-size:.8rem;color:var(--fg)}
+.btn:hover{border-color:var(--accent)}
+.btn.on{background:#fff3c4;border-color:#e2c35a}
+.open{margin-left:auto;font-size:.82rem;font-weight:600;text-decoration:none}
+.dups{font-size:.76rem;color:var(--muted)}
+.dups a{margin-right:6px}
+#map{min-height:0;height:100%}
+.empty{padding:30px 16px;color:var(--muted);text-align:center}
+/* map markers */
+.pin{background:var(--panel);color:var(--fg);border:1.5px solid var(--accent);border-radius:999px;padding:1px 6px;font:600 11px/16px var(--f);white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25);transform:translate(-50%,-50%);display:inline-block;position:absolute;left:0;top:0}
+.pin.pick{background:#fff6d6;border-color:#c79a00}
+.pin.lease-bad{border-color:#9aa6a4;color:var(--muted)}
+.pin.approx{border-style:dashed}
+.pin.hov{background:var(--accent);color:#fff;border-color:var(--accent);z-index:999}
+.pin.sel{background:var(--sel);color:#fff;border-color:var(--sel);font-size:13px;padding:3px 9px}
+.leaflet-div-icon{background:none;border:none}
+.postIcon{background:var(--fg);color:#fff;font:700 11px var(--fd);padding:4px 8px;border-radius:6px;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.35);transform:translate(-50%,-50%);position:absolute}
+.legend{background:var(--panel);padding:8px 10px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.2);font-size:.76rem;line-height:1.6}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px;border-radius:2px}
+.pop{width:220px}
+.pop img{width:100%;height:120px;object-fit:cover;border-radius:6px;display:block;margin-bottom:6px}
+.pop b{display:block;margin-bottom:2px}
+/* lightbox */
+#lb{position:fixed;inset:0;background:rgba(10,15,15,.88);display:grid;place-items:center;z-index:5000}
+#lb img{max-width:92vw;max-height:84vh;border-radius:8px}
+#lb .lbbar{position:absolute;bottom:20px;left:0;right:0;display:flex;justify-content:center;gap:10px;color:#fff;align-items:center}
+#lb button{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:6px;padding:6px 14px;cursor:pointer}
+@media (max-width:820px){
+  body{overflow:auto;height:auto;display:block}
+  main{display:flex;flex-direction:column}
+  #map{height:42vh;order:-1;position:sticky;top:0;z-index:1}
+  #listWrap{border-right:0}
+  #list{overflow:visible}
+  .filters{margin-left:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Vancouver Apartment Finder</h1>
+    <div class="sub">Furnished, 2+ bedrooms · commute to work downtown · data from <span id="scraped"></span></div>
+  </div>
+  <div class="filters">
+    <label for="fPrice">Max each <input type="range" id="fPrice" min="1200" max="1800" step="25" value="1700"><output id="oPrice"></output></label>
+    <label for="fCommute">Max commute <input type="range" id="fCommute" min="10" max="50" step="5" value="35"><output id="oCommute"></output></label>
+    <label for="fLease">Lease
+      <select id="fLease">
+        <option value="ok">6 months OK or unknown</option>
+        <option value="good">6 months confirmed</option>
+        <option value="any">Any (incl. 1-year)</option>
+      </select></label>
+    <label for="fSort">Sort
+      <select id="fSort">
+        <option value="score">Best match</option>
+        <option value="commute">Shortest commute</option>
+        <option value="price">Cheapest</option>
+      </select></label>
+    <label for="fScam"><input type="checkbox" id="fScam" checked> Hide likely scams</label>
+  </div>
+</header>
+<main>
+  <section id="listWrap" aria-label="Listings">
+    <div class="listHead">
+      <span id="count"></span>
+      <div class="tabs" role="group" aria-label="Show">
+        <button class="tab" id="tAll" aria-pressed="true" type="button">All</button>
+        <button class="tab" id="tSaved" aria-pressed="false" type="button">★ Saved</button>
+        <button class="tab" id="tHidden" aria-pressed="false" type="button">Hidden</button>
+      </div>
+    </div>
+    <div id="list"></div>
+  </section>
+  <div id="map" aria-label="Map"></div>
+</main>
+<div id="lb" hidden><img alt=""><div class="lbbar"><button type="button" id="lbPrev">‹ Prev</button><span id="lbCount"></span><button type="button" id="lbNext">Next ›</button><button type="button" id="lbClose">Close ✕</button></div></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="data/listings.js"></script>
+<script>
+"use strict";
+const POST = [49.2807, -123.1131];
+const SRC = {
+  cl: {name:"Craigslist", url:p=>`https://vancouver.craigslist.org/${p}.html`, th:i=>`https://images.craigslist.org/${i}_300x300.jpg`, big:i=>`https://images.craigslist.org/${i}_1200x900.jpg`},
+  zu: {name:"Zumper", url:p=>`https://www.zumper.com${p}`, th:i=>`https://img.zumpercdn.com/${i}/640x480`, big:i=>`https://img.zumpercdn.com/${i}/1280x960`},
+  kj: {name:"Kijiji", url:p=>`https://www.kijiji.ca/${p}`, th:i=>`https://media.kijiji.ca/api/v1/${i}?rule=kijijica-400-jpg`, big:i=>`https://media.kijiji.ca/api/v1/${i}?rule=kijijica-960-jpg`},
+  lv: {name:"liv.rent", url:p=>`https://liv.rent${p}`, th:i=>i, big:i=>i.replace("fit-in/500x300","fit-in/1200x900")},
+  rc: {name:"rentals.ca", url:p=>p, th:i=>i, big:i=>i},
+  fb: {name:"Facebook", url:p=>p, th:i=>i, big:i=>i},
+};
+// Coordinates the listing sites got wrong (checked by address)
+const FIX_LL = {"cl:7984796721":[49.2771,-123.1221],"cl:8005767555":[49.2750,-123.1280],"cl:8005767123":[49.2750,-123.1280],"cl:7991438352":[49.2750,-123.1280],"cl:7984755165":[49.2859,-123.1305]};
+
+// ---------- commute model ----------
+const hav=(a,b)=>{const R=6371,t=x=>x*Math.PI/180;const dl=t(b[0]-a[0]),dn=t(b[1]-a[1]);const h=Math.sin(dl/2)**2+Math.cos(t(a[0]))*Math.cos(t(b[0]))*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(h));};
+const walkMin=km=>km*1.25/4.8*60;
+// [name, lat, lon, ride minutes to the work station, walk from that station to work]
+const ST=[["Waterfront",49.2856,-123.1115,0,8],["Burrard",49.2856,-123.1201,3,4],["Granville",49.2832,-123.1163,2,4],["Stadium–Chinatown",49.2794,-123.1095,0,4],["Main St–Science World",49.2731,-123.1004,2,4],["Commercial–Broadway",49.2626,-123.0690,6,4],["Nanaimo",49.2483,-123.0559,9,4],["29th Ave",49.2443,-123.0459,10,4],["Joyce–Collingwood",49.2384,-123.0318,12,4],["Patterson",49.2297,-123.0127,14,4],["Metrotown",49.2258,-123.0039,16,4],["Royal Oak",49.2200,-122.9884,18,4],["Edmonds",49.2123,-122.9592,21,4],["VCC–Clark",49.2659,-123.0789,11,4],["Renfrew",49.2589,-123.0453,12,4],["Rupert",49.2608,-123.0329,14,4],["Gilmore",49.2649,-123.0137,16,4],["Brentwood",49.2665,-123.0018,18,4],["Holdom",49.2647,-122.9822,20,4],["Yaletown–Roundhouse",49.2744,-123.1218,2,6],["Olympic Village",49.2665,-123.1155,4,6],["Broadway–City Hall",49.2630,-123.1145,5,6],["King Edward",49.2491,-123.1155,7,6],["Oakridge–41st",49.2333,-123.1166,9,6],["Langara–49th",49.2263,-123.1162,11,6],["Marine Drive",49.2097,-123.1170,13,6],["Bridgeport",49.1955,-123.1260,16,6],["Lonsdale Quay (SeaBus)",49.3100,-123.0830,14,8]];
+function commute(ll){
+  const d=hav(ll,POST); let best={min:walkMin(d),mode:"walk",via:""};
+  for(const s of ST){const t=walkMin(hav(ll,[s[1],s[2]]))+4+s[3]+s[4]; if(t<best.min) best={min:t,mode:"SkyTrain",via:s[0]};}
+  // R5 Hastings RapidBus corridor
+  if(ll[0]>49.276&&ll[0]<49.29&&ll[1]>-123.09&&ll[1]<-123.0){const t=4+4+(Math.abs(ll[1]+123.1131)*72.6)/18*60+5; if(t<best.min) best={min:t,mode:"bus",via:"R5 Hastings"};}
+  const bus=6+5+d*1.3/15*60+3; if(bus<best.min) best={min:bus,mode:"bus",via:""};
+  best.min=Math.round(best.min); best.km=d; return best;
+}
+const HOODS=[["Gastown",49.2840,-123.1070,10],["Downtown",49.2827,-123.1200,8],["Yaletown",49.2750,-123.1210,9],["Coal Harbour",49.2895,-123.1250,8],["West End",49.2860,-123.1360,9],["Chinatown/Strathcona",49.2790,-123.0960,7],["Olympic Village",49.2680,-123.1120,8],["Mount Pleasant",49.2630,-123.1000,10],["Main St / Riley Park",49.2450,-123.1010,8],["Fairview",49.2620,-123.1350,8],["Kitsilano",49.2680,-123.1650,9],["Commercial Drive",49.2700,-123.0700,9],["Hastings-Sunrise",49.2810,-123.0440,7],["Kensington-Cedar Cottage",49.2470,-123.0750,6],["Renfrew-Collingwood",49.2440,-123.0400,5],["Oakridge",49.2300,-123.1200,6],["Marpole",49.2100,-123.1300,5],["Kerrisdale",49.2340,-123.1550,6],["Dunbar/Point Grey",49.2550,-123.1900,6],["Metrotown",49.2260,-123.0050,7],["Brentwood",49.2670,-123.0000,7]];
+const hoodScore=ll=>HOODS.map(h=>[hav(ll,[h[1],h[2]]),h[3]]).sort((a,b)=>a[0]-b[0])[0][1];
+
+function leaseFit(t){
+  t=(t||"").toLowerCase();
+  if(/1-3 months|ends early/.test(t)) return "short";
+  const good=/(3|6)[- ]?months?|90[- ]day|flexible|month[- ]to[- ]month|short|negotiable|1-month|sublet|6 months\+/.test(t);
+  const bad=/1[- ]?year|12[- ]?month|one[- ]year|long[- ]term|fixed/.test(t);
+  if(good&&bad) return "mixed"; if(good) return "good"; if(bad) return "bad"; return "unknown";
+}
+const LEASE_LABEL={good:"✓ 6 months OK",mixed:"Lease: ask (mixed)",bad:"1-year lease",unknown:"Lease not stated",short:"Too short"};
+const LEASE_CLS={good:"good",mixed:"warn",bad:"bad",unknown:"warn",short:"bad"};
+
+// ---------- normalize ----------
+const ALL=[];
+for(const [src,rows] of Object.entries(window.RAW)){
+  for(const r of rows){
+    const key=src+":"+r[0]; const n=(window.NOTES||{})[key]||{};
+    const ll=n.ll||FIX_LL[key]||[r[6],r[7]];
+    const o={key,src,id:r[0],title:r[1],price:r[2],beds:n.beds??r[3],baths:r[4],sqft:r[5],ll,url:SRC[src].url(r[8]),
+      photos:(r[9]||"").split(" ").filter(Boolean),hood:r[10],addr:r[11],avail:n.avail||r[12],lease:n.lease||r[13],inc:r[14],laundry:!!r[15],
+      flags:(r[16]||"").split(",").filter(Boolean).concat(n.flag?[n.flag]:[]),desc:r[17],note:n.note||"",pick:!!n.pick,avg6:n.avg6||r[2]};
+    // A sublet that ends before May is too short; a single room is not a whole apartment
+    const endEarly=(o.title+" "+o.desc).match(/(?:\b(?:until|till|to|through|thru)\s+|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d{0,2}(?:st|nd|rd|th)?,?\s*(?:2026|2027)?\s*[-–]\s*)(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?)\.?\s*(?:\d{1,2}(?:st|nd|rd|th)?)?,?\s*(?:2027)?\b/i);
+    if(endEarly&&!/ends early/.test(o.lease)) o.lease=("ends early ("+endEarly[0].trim().toLowerCase()+")"+(o.lease?"; "+o.lease:""));
+    if(/(?:master|main|private) bed ?room|\broom for rent\b|bedroom (?:in|for rent in) (?:a|my|our)/i.test(o.title)) o.beds=Math.min(o.beds,1);
+    o.c=commute(ll); o.fit=leaseFit(o.lease); o.pp=o.avg6/2; o.hs=hoodScore(ll);
+    ALL.push(o);
+  }
+}
+// Approximate locations: the same coordinates on 3+ listings with different addresses
+const streetNo=o=>((o.addr||"").match(/^\s*(?:\d+-)?(\d{2,5})\s+\w/)||[])[1]||"";
+const llCount={}; ALL.forEach(o=>{const k=o.ll.join(); (llCount[k]=llCount[k]||new Set()).add(streetNo(o)||o.title)});
+ALL.forEach(o=>o.approx=llCount[o.ll.join()].size>=3);
+// Scam / risk checks
+ALL.forEach(o=>{
+  o.risk=[]; o.riskLevel=0;
+  for(const f of o.flags){
+    if(/^scam/.test(f)){o.riskLevel=2;o.risk.push(f.replace(/^scam:\s*/,""));}
+    else if(/^check|^unverified|no address|wrong location/.test(f)){o.riskLevel=Math.max(o.riskLevel,1);o.risk.push(f.replace(/^(check|unverified):\s*/,""));}
+  }
+  const peers=ALL.filter(p=>p!==o&&p.beds===o.beds&&hav(p.ll,o.ll)<2.5);
+  if(peers.length>=4){const m=peers.map(p=>p.price).sort((a,b)=>a-b)[Math.floor(peers.length/2)]; if(o.price<0.7*m){o.riskLevel=Math.max(o.riskLevel,1);o.risk.push(`much cheaper than similar listings nearby (median $${m.toLocaleString()})`);}}
+});
+// Score: commute 40%, price 25%, apartment 20%, neighbourhood 15%, then lease and risk adjustments
+ALL.forEach(o=>{
+  const sC=Math.max(0,Math.min(100,100-(o.c.min-10)*3.2));
+  const sP=o.pp<=1600?100-Math.max(0,o.pp-1300)/300*20:Math.max(0,80-(o.pp-1600)/100*50);
+  let sA=50; if(o.sqft) sA+=Math.max(-20,Math.min(25,(o.sqft-650)/8)); if(o.baths>=2) sA+=12; if(o.laundry) sA+=8; if(/basement|bsmt/i.test(o.title+" "+o.desc)) sA-=15; sA=Math.max(0,Math.min(100,sA));
+  let s=sC*.40+sP*.25+sA*.20+o.hs*10*.15;
+  s+={good:8,mixed:0,unknown:-2,bad:-15,short:-25}[o.fit]; if(o.pick) s+=4; if(o.riskLevel===2) s-=60;
+  if(/semi-furnished|partly furnished|partially furnished|furnished or unfurnished/i.test(o.title+" "+o.desc+" "+o.note)) s-=12;
+  o.score=Math.round(s);
+});
+// Duplicates: same beds, within 80 m, price within $300 (the best-scoring ad is kept)
+ALL.sort((a,b)=>b.score-a.score);
+ALL.forEach(o=>{o.dups=[];o.dupOf=null});
+ALL.forEach((o,i)=>{ if(o.dupOf||o.approx) return; for(let j=i+1;j<ALL.length;j++){const p=ALL[j]; if(p.dupOf||p.approx) continue; const a=streetNo(o), b=streetNo(p); const leaseClash=(o.fit==="good"&&p.fit==="bad")||(o.fit==="bad"&&p.fit==="good");
+  if(p.beds===o.beds&&hav(p.ll,o.ll)<0.08&&Math.abs(p.price-o.price)<=300&&!(a&&b&&a!==b)&&!leaseClash){p.dupOf=o;o.dups.push(p);} } });
+const BY=Object.fromEntries(ALL.map(o=>[o.key,o]));
+
+// ---------- state ----------
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let saved=new Set(store.get("apt.saved",[])), hidden=new Set(store.get("apt.hidden",[]));
+let view="all", selKey=null;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money=n=>"$"+Math.round(n).toLocaleString("en-CA");
+$("scraped").textContent=new Date(window.SCRAPED_AT+"T12:00").toLocaleDateString("en-CA",{month:"short",day:"numeric",year:"numeric"});
+
+// ---------- map ----------
+const map=L.map("map").setView([49.272,-123.095],13);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+const lines={
+  expo:{c:"#1c5fb8",pts:[[49.2856,-123.1115],[49.2856,-123.1201],[49.2832,-123.1163],[49.2794,-123.1095],[49.2731,-123.1004],[49.2626,-123.0690],[49.2483,-123.0559],[49.2443,-123.0459],[49.2384,-123.0318],[49.2297,-123.0127],[49.2258,-123.0039],[49.2200,-122.9884],[49.2123,-122.9592]]},
+  mill:{c:"#e2a400",pts:[[49.2659,-123.0789],[49.2626,-123.0690],[49.2589,-123.0453],[49.2608,-123.0329],[49.2649,-123.0137],[49.2665,-123.0018],[49.2647,-122.9822]]},
+  canada:{c:"#1a9fc9",pts:[[49.2856,-123.1115],[49.2825,-123.1185],[49.2744,-123.1218],[49.2665,-123.1155],[49.2630,-123.1145],[49.2491,-123.1155],[49.2333,-123.1166],[49.2263,-123.1162],[49.2097,-123.1170],[49.1955,-123.1260]]},
+};
+for(const l of Object.values(lines)) L.polyline(l.pts,{color:l.c,weight:4,opacity:.65,interactive:false}).addTo(map);
+for(const s of ST) L.circleMarker([s[1],s[2]],{radius:3.5,color:"#334",weight:1.5,fillColor:"#fff",fillOpacity:1}).bindTooltip(s[0],{direction:"right",offset:[6,0]}).addTo(map);
+L.circle(POST,{radius:1150,color:"#0e6b62",weight:1,dashArray:"4 4",fillOpacity:.07,interactive:false}).addTo(map);
+L.circle(POST,{radius:1900,color:"#0e6b62",weight:1,dashArray:"4 4",fillOpacity:.03,interactive:false}).addTo(map);
+L.marker(POST,{icon:L.divIcon({className:"",html:'<div class="postIcon">◆ Work</div>',iconSize:[0,0]}),zIndexOffset:2000,keyboard:false}).bindTooltip("Work (downtown)").addTo(map);
+const legend=L.control({position:"bottomleft"});
+legend.onAdd=()=>{const d=L.DomUtil.create("div","legend"); d.innerHTML='<div><i style="background:#1c5fb8"></i>Expo Line</div><div><i style="background:#e2a400"></i>Millennium Line</div><div><i style="background:#1a9fc9"></i>Canada Line</div><div><i style="background:#0e6b62;height:1px;border-top:1px dashed #0e6b62"></i>15 / 25 min walk</div><div><span class="pin pick" style="position:static;transform:none">$1.5k</span> top pick &nbsp;<span class="pin approx" style="position:static;transform:none">~</span> approx. location</div>'; return d;};
+legend.addTo(map);
+const markers={};
+function pinHtml(o){
+  const cls=["pin"]; if(o.pick) cls.push("pick"); if(o.fit==="bad"||o.fit==="short") cls.push("lease-bad"); if(o.approx) cls.push("approx");
+  if(o.key===selKey) cls.push("sel");
+  return `<div class="${cls.join(" ")}" data-k="${o.key}">${o.approx?"~":""}$${(o.pp/1000).toFixed(2).replace(/0$/,"")}k</div>`;
+}
+function setPin(o){ const m=markers[o.key]; if(m){ m.setIcon(L.divIcon({className:"",html:pinHtml(o),iconSize:[0,0]})); m.setZIndexOffset(o.key===selKey?1000:(o.pick?100:0)); } }
+function hoverPin(k,on){ const el=document.querySelector(`.pin[data-k="${k}"]`); if(el) el.classList.toggle("hov",on); const m=markers[k]; if(m) m.setZIndexOffset(on?900:(k===selKey?1000:(BY[k].pick?100:0))); }
+
+// ---------- list ----------
+function visible(){
+  const maxP=+$("fPrice").value, maxC=+$("fCommute").value, lf=$("fLease").value, hideScam=$("fScam").checked;
+  return ALL.filter(o=>{
+    if(o.dupOf) return false;
+    if(view==="saved") return saved.has(o.key);
+    if(view==="hidden") return hidden.has(o.key);
+    if(hidden.has(o.key)) return false;
+    if(o.pp>maxP||o.c.min>maxC) return false;
+    if(o.beds<2) return o.riskLevel===2 && !hideScam;
+    if(lf==="good"&&o.fit!=="good") return false;
+    if(lf==="ok"&&(o.fit==="bad"||o.fit==="short")) return false;
+    if(hideScam&&o.riskLevel===2) return false;
+    return true;
+  }).sort((a,b)=>{const s=$("fSort").value; return s==="commute"?a.c.min-b.c.min||b.score-a.score : s==="price"?a.pp-b.pp : b.score-a.score;});
+}
+function photoBlock(o){
+  const S=SRC[o.src]; const ph=o.photos.slice(0,3);
+  if(!ph.length) return `<div class="nophoto">No photos here, open the listing on ${S.name}</div>`;
+  return `<div class="photos n${ph.length}">${ph.map((p,i)=>`<img loading="lazy" referrerpolicy="no-referrer" src="${esc(S.th(p))}" alt="Photo ${i+1} of ${esc(o.title)}" data-k="${o.key}" data-i="${i}" onerror="this.style.visibility='hidden'">`).join("")}</div>`;
+}
+function card(o){
+  const S=SRC[o.src];
+  const chips=[`${o.beds} bed${o.baths?` · ${o.baths} bath`:""}${o.sqft?` · ${o.sqft} sq ft`:""}`];
+  const cm=`${o.c.mode==="walk"?"🚶":o.c.mode==="SkyTrain"?"🚆":"🚌"} ~${o.c.min} min${o.c.via?` via ${esc(o.c.via)}`:""}`;
+  const pc=o.pp<=1600?"var(--good)":o.pp<=1700?"var(--warn)":"var(--bad)";
+  const dups=o.dups.length?`<div class="dups">Also listed: ${o.dups.map(d=>`<a href="${esc(d.url)}" target="_blank" rel="noopener">${SRC[d.src].name} ${money(d.price)} ↗</a>`).join("")}</div>`:"";
+  return `<article class="card${o.key===selKey?" sel":""}" id="c-${o.key.replace(":","-")}" data-k="${o.key}">
+   ${photoBlock(o)}
+   <div class="body">
+    <div class="top"><div style="min-width:0"><div class="title">${o.pick?"⭐ ":""}${esc(o.title)}</div><div class="where">${esc(o.hood)}${o.addr?` · ${esc(o.addr)}`:""}${o.approx?" · <i>approximate location</i>":""}</div></div>
+     <div class="price"><div class="pp" style="color:${pc}">${money(o.pp)}</div><div class="tot">each/mo${o.avg6!==o.price?" (6-mo avg)":""}<br>${money(o.price)} total</div></div></div>
+    <div class="chips"><span class="chip acc">${cm}</span><span class="chip ${LEASE_CLS[o.fit]}" title="${esc(o.lease)}">${LEASE_LABEL[o.fit]}${o.lease&&o.fit!=="unknown"?`: ${esc(o.lease)}`:""}</span>${chips.map(c=>`<span class="chip">${esc(c)}</span>`).join("")}${o.avail?`<span class="chip">Avail. ${esc(o.avail)}</span>`:""}${o.laundry?'<span class="chip">In-suite laundry</span>':""}${o.inc?`<span class="chip">Incl: ${esc(o.inc)}</span>`:""}</div>
+    ${o.risk.length?`<div class="scam">${o.riskLevel===2?"⚠ Likely scam":"⚠ Check before paying anything"}: ${esc(o.risk.join("; "))}</div>`:""}
+    ${o.note?`<div class="note${o.pick?" pick":""}">${esc(o.note)}</div>`:`<div class="desc">${esc(o.desc)}</div>`}
+    ${dups}
+    <div class="actions"><button type="button" class="btn${saved.has(o.key)?" on":""}" data-act="save">${saved.has(o.key)?"★ Saved":"☆ Save"}</button><button type="button" class="btn" data-act="hide">${hidden.has(o.key)?"Unhide":"Hide"}</button><a class="open" href="${esc(o.url)}" target="_blank" rel="noopener">Open on ${S.name} ↗</a></div>
+   </div></article>`;
+}
+let current=[];
+function render(){
+  $("oPrice").textContent=money(+$("fPrice").value); $("oCommute").textContent=$("fCommute").value+" min";
+  current=visible();
+  $("count").textContent=`${current.length} place${current.length===1?"":"s"} · ${current.filter(o=>o.fit==="good").length} OK for 6 months`;
+  $("list").innerHTML=current.length?current.map(card).join(""):`<div class="empty">${view==="saved"?"Nothing saved yet. Use ☆ Save on a listing.":view==="hidden"?"No hidden listings.":"No listings match. Try a higher price or a longer commute."}</div>`;
+  const keep=new Set(current.map(o=>o.key));
+  for(const [k,m] of Object.entries(markers)) if(!keep.has(k)){map.removeLayer(m); delete markers[k];}
+  for(const o of current){
+    if(!markers[o.key]){
+      const m=L.marker(o.ll,{icon:L.divIcon({className:"",html:pinHtml(o),iconSize:[0,0]}),riseOnHover:true});
+      m.on("click",()=>select(o.key,{from:"map"}));
+      m.on("mouseover",()=>{hoverPin(o.key,true); document.querySelector(`.card[data-k="${o.key}"]`)?.classList.add("hov")});
+      m.on("mouseout",()=>hoverPin(o.key,false));
+      m.addTo(map); markers[o.key]=m;
+    } else setPin(o);
+  }
+}
+function popupHtml(o){
+  const S=SRC[o.src];
+  return `<div class="pop">${o.photos[0]?`<img referrerpolicy="no-referrer" src="${esc(S.th(o.photos[0]))}" alt="" onerror="this.remove()">`:""}<b>${esc(o.title)}</b>${money(o.pp)} each · ~${o.c.min} min ${o.c.mode}<br><span style="color:${o.fit==="good"?"#1f7a3a":"#9a5b00"}">${LEASE_LABEL[o.fit]}</span></div>`;
+}
+function select(k,{from}={}){
+  const prev=selKey; selKey=k;
+  if(prev&&BY[prev]) setPin(BY[prev]); setPin(BY[k]);
+  document.querySelectorAll(".card.sel").forEach(c=>c.classList.remove("sel"));
+  const c=document.querySelector(`.card[data-k="${k}"]`);
+  if(c){ c.classList.add("sel"); if(from==="map"){ c.scrollIntoView({behavior:"smooth",block:"center"}); c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); } }
+  const o=BY[k], m=markers[k];
+  if(m){ if(from!=="map") map.flyTo(o.ll,Math.max(map.getZoom(),15),{duration:.6}); L.popup({offset:[0,-10],autoPan:true,closeButton:false}).setLatLng(o.ll).setContent(popupHtml(o)).openOn(map); }
+}
+// list interactions
+$("list").addEventListener("click",e=>{
+  const cardEl=e.target.closest(".card"); if(!cardEl) return; const k=cardEl.dataset.k;
+  const act=e.target.closest("[data-act]")?.dataset.act;
+  if(act==="save"){ saved.has(k)?saved.delete(k):saved.add(k); store.set("apt.saved",[...saved]); render(); return; }
+  if(act==="hide"){ hidden.has(k)?hidden.delete(k):hidden.add(k); store.set("apt.hidden",[...hidden]); if(selKey===k) selKey=null; render(); return; }
+  if(e.target.closest("a")) return;
+  if(e.target.matches(".photos img")){ openLB(k,+e.target.dataset.i); return; }
+  select(k,{from:"list"});
+});
+$("list").addEventListener("mouseover",e=>{const c=e.target.closest(".card"); if(c) hoverPin(c.dataset.k,true);});
+$("list").addEventListener("mouseout",e=>{const c=e.target.closest(".card"); if(c&&!c.contains(e.relatedTarget)) hoverPin(c.dataset.k,false);});
+for(const id of ["fPrice","fCommute","fLease","fSort","fScam"]) $(id).addEventListener("input",render);
+for(const [id,v] of [["tAll","all"],["tSaved","saved"],["tHidden","hidden"]]) $(id).addEventListener("click",()=>{view=v; for(const t of ["tAll","tSaved","tHidden"]) $(t).setAttribute("aria-pressed",t===id); render();});
+
+// lightbox
+let lbK=null, lbI=0;
+function openLB(k,i){ lbK=k; lbI=i; $("lb").hidden=false; showLB(); }
+function showLB(){ const o=BY[lbK], S=SRC[o.src]; lbI=(lbI+o.photos.length)%o.photos.length; const img=$("lb").querySelector("img"); img.referrerPolicy="no-referrer"; img.src=S.big(o.photos[lbI]); img.alt=o.title; $("lbCount").textContent=`${lbI+1} / ${o.photos.length} · more photos on ${S.name}`; }
+$("lbPrev").onclick=()=>{lbI--;showLB()}; $("lbNext").onclick=()=>{lbI++;showLB()}; $("lbClose").onclick=()=>{$("lb").hidden=true};
+$("lb").addEventListener("click",e=>{ if(e.target.id==="lb") $("lb").hidden=true; });
+document.addEventListener("keydown",e=>{ if($("lb").hidden) return; if(e.key==="Escape") $("lb").hidden=true; if(e.key==="ArrowRight"){lbI++;showLB()} if(e.key==="ArrowLeft"){lbI--;showLB()} });
+
+render();
+</script>
+</body>
+</html>
