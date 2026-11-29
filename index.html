@@ -56,7 +56,7 @@ main{display:grid;grid-template-columns:minmax(360px,460px) 1fr;min-height:0}
 .tot{font-size:.75rem;color:var(--muted)}
 .chips{display:flex;flex-wrap:wrap;gap:4px}
 .chip{font-size:.74rem;padding:2px 8px;border-radius:999px;background:#eef2f1;white-space:nowrap}
-.chip.good{background:var(--good-soft);color:var(--good)} .chip.warn{background:var(--warn-soft);color:var(--warn)} .chip.bad{background:var(--bad-soft);color:var(--bad)} .chip.acc{background:var(--accent-soft);color:var(--accent)}
+.chip.good{background:var(--good-soft);color:var(--good)} .chip.warn{background:var(--warn-soft);color:var(--warn)} .chip.bad{background:var(--bad-soft);color:var(--bad)} .chip.acc{background:var(--accent-soft);color:var(--accent)} .chip.fiber{background:#e6effc;color:#1c4f9c;font-weight:600}
 .note{font-size:.82rem;background:var(--accent-soft);border-radius:6px;padding:6px 8px}
 .note.pick{background:#fff6d6}
 .desc{font-size:.8rem;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -136,6 +136,7 @@ main{display:grid;grid-template-columns:minmax(360px,460px) 1fr;min-height:0}
         <option value="price">Cheapest</option>
         <option value="newest">Newest first</option>
       </select></label>
+    <label for="fFiber" title="Only listings whose ad mentions fiber internet (available in the building, not necessarily included in the rent)"><input type="checkbox" id="fFiber"> Fiber only</label>
     <label for="fScam"><input type="checkbox" id="fScam" checked> Hide likely scams</label>
   </div>
 </header>
@@ -156,7 +157,7 @@ main{display:grid;grid-template-columns:minmax(360px,460px) 1fr;min-height:0}
 <div id="lb" hidden><img alt=""><div class="lbbar"><button type="button" id="lbPrev">‹ Prev</button><span id="lbCount"></span><button type="button" id="lbNext">Next ›</button><button type="button" id="lbClose">Close ✕</button></div></div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="data/listings.js?v=1795972347"></script>
+<script src="data/listings.js?v=1795994570"></script>
 <script>
 "use strict";
 const POST = [49.2807, -123.1131];
@@ -195,6 +196,9 @@ function leaseFit(t){
   const bad=/1[- ]?year|12[- ]?month|one[- ]year|long[- ]term|fixed/.test(t);
   if(good&&bad) return "mixed"; if(good) return "good"; if(bad) return "bad"; return "unknown";
 }
+// Same check as tools/common.js
+const FIBER_RE=/(?:telus\s*)?pure\s*fib(?:re|er)|\bfib(?:re|er)(?!glass|board)(?:[- ]?optics?)?(?:[- ]?(?:internet|wi-?fi|ready|connection|network))?|gigabit|\b1\s?gbps\b|\b(?:1|one)[- ]gig\b|\bnovus\b/i;
+const fiberChip=o=>!o.fiber?"":`<span class="chip fiber" title="${esc(o.fiber===2?`The ad mentions “${o.fiberTxt}”. Fiber is available, it may or may not be included in the rent.`:`The ad mentions “${o.fiberTxt}”. Fast, but it may be cable, not fiber: ask.`)}">${o.fiber===2?"⚡ Fiber":"⚡ Gigabit (fiber?)"}</span>`;
 const LEASE_LABEL={good:"✓ 6 months OK",mixed:"Lease: ask (mixed)",bad:"1-year lease",unknown:"Lease not stated",short:"Too short"};
 const LEASE_CLS={good:"good",mixed:"warn",bad:"bad",unknown:"warn",short:"bad"};
 
@@ -207,6 +211,9 @@ for(const [src,rows] of Object.entries(window.RAW)){
     const o={key,src,id:r[0],title:r[1],price:r[2],beds:n.beds??r[3],baths:r[4],sqft:r[5],ll,url:SRC[src].url(r[8]),
       photos:(r[9]||"").split(" ").filter(Boolean),hood:r[10],addr:r[11],avail:n.avail||r[12],lease:n.lease||r[13],inc:r[14],laundry:!!r[15],
       flags:(r[16]||"").split(",").filter(Boolean).concat(n.flag?[n.flag]:[]),desc:r[17],note:n.note||"",pick:!!n.pick,avg6:n.avg6||r[2]};
+    // Fiber: what the ad says (collected from the full ad text), a note can add or correct it
+    o.fiberTxt=n.fiber??(r[20]||((o.title+" "+o.desc+" "+o.inc).match(FIBER_RE)||[""])[0].toLowerCase());
+    o.fiber=!o.fiberTxt?0:/gigabit|gbps|gig\b/.test(o.fiberTxt)?1:2;
     // A sublet that ends before May is too short; a single room is not a whole apartment
     const endEarly=(o.title+" "+o.desc).match(/(?:\b(?:until|till|to|through|thru)\s+|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s*\d{0,2}(?:st|nd|rd|th)?,?\s*(?:2026|2027)?\s*[-–]\s*)(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?)\.?\s*(?:\d{1,2}(?:st|nd|rd|th)?)?,?\s*(?:2027)?\b/i);
     if(endEarly&&!/ends early/.test(o.lease)) o.lease=("ends early ("+endEarly[0].trim().toLowerCase()+")"+(o.lease?"; "+o.lease:""));
@@ -239,7 +246,7 @@ ALL.forEach(o=>{
 ALL.forEach(o=>{
   const sC=Math.max(0,Math.min(100,100-(o.c.min-10)*3.2));
   const sP=o.pp<=1600?100-Math.max(0,o.pp-1300)/300*20:Math.max(0,80-(o.pp-1600)/100*50);
-  let sA=50; if(o.sqft) sA+=Math.max(-20,Math.min(25,(o.sqft-650)/8)); if(o.baths>=2) sA+=12; if(o.laundry) sA+=8; if(/basement|bsmt/i.test(o.title+" "+o.desc)) sA-=15; sA=Math.max(0,Math.min(100,sA));
+  let sA=50; if(o.sqft) sA+=Math.max(-20,Math.min(25,(o.sqft-650)/8)); if(o.baths>=2) sA+=12; if(o.laundry) sA+=8; if(o.fiber) sA+=o.fiber===2?10:5; if(/basement|bsmt/i.test(o.title+" "+o.desc)) sA-=15; sA=Math.max(0,Math.min(100,sA));
   let s=sC*.40+sP*.25+sA*.20+o.hs*10*.15;
   s+={good:8,mixed:0,unknown:-2,bad:-15,short:-25}[o.fit]; if(o.pick) s+=4; if(o.riskLevel===2) s-=60;
   if(/semi-furnished|partly furnished|partially furnished|furnished or unfurnished/i.test(o.title+" "+o.desc+" "+o.note)) s-=12;
@@ -306,7 +313,7 @@ function hoverPin(k,on){ const el=document.querySelector(`.pin[data-k="${k}"]`);
 
 // ---------- list ----------
 function visible(){
-  const maxP=+$("fPrice").value, maxC=+$("fCommute").value, lf=$("fLease").value, hideScam=$("fScam").checked, maxAge=+$("fAge").value;
+  const maxP=+$("fPrice").value, maxC=+$("fCommute").value, lf=$("fLease").value, hideScam=$("fScam").checked, maxAge=+$("fAge").value, onlyFiber=$("fFiber").checked;
   return ALL.filter(o=>{
     if(o.dupOf) return false;
     if(view==="saved") return saved.has(o.key);
@@ -318,6 +325,7 @@ function visible(){
     if(lf==="good"&&o.fit!=="good") return false;
     if(lf==="ok"&&(o.fit==="bad"||o.fit==="short")) return false;
     if(hideScam&&o.riskLevel===2) return false;
+    if(onlyFiber&&!o.fiber&&!o.dups.some(d=>d.fiber)) return false;
     if(maxAge&&!(o.fg&&Date.now()-o.fg<=maxAge*HOUR)) return false;
     return true;
   }).sort((a,b)=>{const s=$("fSort").value; return s==="commute"?a.c.min-b.c.min||b.score-a.score : s==="price"?a.pp-b.pp : s==="newest"?(b.fg||0)-(a.fg||0)||b.score-a.score : b.score-a.score;});
@@ -338,7 +346,7 @@ function card(o){
    <div class="body">
     <div class="top"><div style="min-width:0"><div class="title">${o.pick?"⭐ ":""}${esc(o.title)}</div><div class="where">${esc(o.hood)}${o.addr?` · ${esc(o.addr)}`:""}${o.approx?" · <i>approximate location</i>":""}</div></div>
      <div class="price"><div class="pp" style="color:${pc}">${money(o.pp)}</div><div class="tot">each/mo${o.avg6!==o.price?" (6-mo avg)":""}<br>${money(o.price)} total</div></div></div>
-    <div class="chips">${ageChip(o)}<span class="chip acc">${cm}</span><span class="chip ${LEASE_CLS[o.fit]}" title="${esc(o.lease)}">${LEASE_LABEL[o.fit]}${o.lease&&o.fit!=="unknown"?`: ${esc(o.lease)}`:""}</span>${chips.map(c=>`<span class="chip">${esc(c)}</span>`).join("")}${o.avail?`<span class="chip">Avail. ${esc(o.avail)}</span>`:""}${o.laundry?'<span class="chip">In-suite laundry</span>':""}${o.inc?`<span class="chip">Incl: ${esc(o.inc)}</span>`:""}</div>
+    <div class="chips">${ageChip(o)}${fiberChip(o.fiber?o:o.dups.find(d=>d.fiber)||o)}<span class="chip acc">${cm}</span><span class="chip ${LEASE_CLS[o.fit]}" title="${esc(o.lease)}">${LEASE_LABEL[o.fit]}${o.lease&&o.fit!=="unknown"?`: ${esc(o.lease)}`:""}</span>${chips.map(c=>`<span class="chip">${esc(c)}</span>`).join("")}${o.avail?`<span class="chip">Avail. ${esc(o.avail)}</span>`:""}${o.laundry?'<span class="chip">In-suite laundry</span>':""}${o.inc?`<span class="chip">Incl: ${esc(o.inc)}</span>`:""}</div>
     ${o.risk.length?`<div class="scam">${o.riskLevel===2?"⚠ Likely scam":"⚠ Check before paying anything"}: ${esc(o.risk.join("; "))}</div>`:""}
     ${o.note?`<div class="note${o.pick?" pick":""}">${esc(o.note)}</div>`:`<div class="desc">${esc(o.desc)}</div>`}
     ${dups}
@@ -388,7 +396,7 @@ $("list").addEventListener("click",e=>{
 });
 $("list").addEventListener("mouseover",e=>{const c=e.target.closest(".card"); if(c) hoverPin(c.dataset.k,true);});
 $("list").addEventListener("mouseout",e=>{const c=e.target.closest(".card"); if(c&&!c.contains(e.relatedTarget)) hoverPin(c.dataset.k,false);});
-for(const id of ["fPrice","fCommute","fBeds","fLease","fAge","fSort","fScam"]) $(id).addEventListener("input",render);
+for(const id of ["fPrice","fCommute","fBeds","fLease","fAge","fSort","fFiber","fScam"]) $(id).addEventListener("input",render);
 for(const [id,v] of [["tAll","all"],["tSaved","saved"],["tHidden","hidden"]]) $(id).addEventListener("click",()=>{view=v; for(const t of ["tAll","tSaved","tHidden"]) $(t).setAttribute("aria-pressed",t===id); render();});
 
 // lightbox
