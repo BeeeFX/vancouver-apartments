@@ -31,7 +31,9 @@ input[type=range]{accent-color:var(--accent);width:110px}
 main{display:grid;grid-template-columns:minmax(360px,460px) 1fr;min-height:0}
 #listWrap{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--bg)}
 .listHead{padding:8px 14px;display:flex;justify-content:space-between;align-items:center;font-size:.82rem;color:var(--muted);border-bottom:1px solid var(--line);background:var(--panel)}
-.listHead .tabs{display:flex;gap:4px}
+.listHead .tabs{display:flex;gap:4px;flex-wrap:wrap}
+.shareBar{padding:8px 14px;font-size:.82rem;background:#fff8e1;border-bottom:1px solid #e2c35a;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.shareBar input{flex:1 1 220px;min-width:0;font-size:.78rem;padding:3px 6px;border:1px solid var(--line);border-radius:6px}
 .tab{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:3px 10px;cursor:pointer;color:var(--muted)}
 .tab[aria-pressed=true]{background:var(--fg);color:var(--panel);border-color:var(--fg)}
 #list{overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:10px;flex:1;min-height:0}
@@ -148,8 +150,10 @@ main{display:grid;grid-template-columns:minmax(360px,460px) 1fr;min-height:0}
         <button class="tab" id="tAll" aria-pressed="true" type="button">All</button>
         <button class="tab" id="tSaved" aria-pressed="false" type="button">★ Saved</button>
         <button class="tab" id="tHidden" aria-pressed="false" type="button">Hidden</button>
+        <button class="tab" id="shareSaved" type="button" title="Get a link that adds your saved places to someone else's ★ Saved">🔗 Share saved</button>
       </div>
     </div>
+    <div id="shareBar" class="shareBar" role="status" hidden></div>
     <div id="list"></div>
   </section>
   <div id="map" aria-label="Map"></div>
@@ -398,6 +402,37 @@ $("list").addEventListener("mouseover",e=>{const c=e.target.closest(".card"); if
 $("list").addEventListener("mouseout",e=>{const c=e.target.closest(".card"); if(c&&!c.contains(e.relatedTarget)) hoverPin(c.dataset.k,false);});
 for(const id of ["fPrice","fCommute","fBeds","fLease","fAge","fSort","fFiber","fScam"]) $(id).addEventListener("input",render);
 for(const [id,v] of [["tAll","all"],["tSaved","saved"],["tHidden","hidden"]]) $(id).addEventListener("click",()=>{view=v; for(const t of ["tAll","tSaved","tHidden"]) $(t).setAttribute("aria-pressed",t===id); render();});
+
+// ---------- share saved places ----------
+// Saved places live in each browser only. A share link carries the list in the URL (#saved=cl:123,lv:456),
+// and opening it offers to add those places to that person's own ★ Saved. Nothing is sent anywhere.
+const plural=(n,w)=>`${n} ${w}${n===1?"":"s"}`;
+const closeBtn=t=>`<button type="button" class="btn" data-sh="close">${t}</button>`;
+function showShare(html){ const b=$("shareBar"); b.innerHTML=html||""; b.hidden=!html; }
+let incoming=[];
+$("shareSaved").addEventListener("click",async()=>{
+  if(!saved.size){ showShare(`Nothing saved yet. Use ☆ Save on a listing first. ${closeBtn("OK")}`); return; }
+  const url=location.origin+location.pathname+"#saved="+[...saved].map(encodeURIComponent).join(",");
+  let copied=false; try{ await navigator.clipboard.writeText(url); copied=true; }catch(e){}
+  showShare(`<span>${copied?"<b>Link copied.</b> ":""}Send it to your friend: opening it adds your ${plural(saved.size,"saved place")} to their ★ Saved.</span><input type="text" readonly value="${esc(url)}" aria-label="Share link">${closeBtn("Close")}`);
+  $("shareBar").querySelector("input").select();
+});
+$("shareBar").addEventListener("click",e=>{
+  const a=e.target.closest("[data-sh]")?.dataset.sh;
+  if(a==="close") showShare("");
+  if(a==="add"){ incoming.forEach(k=>saved.add(k)); store.set("apt.saved",[...saved]); showShare(`Added ${plural(incoming.length,"place")} to your ★ Saved. ${closeBtn("OK")}`); $("tSaved").click(); }
+});
+{
+  const m=location.hash.match(/^#saved=(.*)$/);
+  if(m){
+    history.replaceState(null,"",location.pathname+location.search);
+    const keys=[...new Set(m[1].split(",").map(k=>{try{return decodeURIComponent(k)}catch(e){return ""}}).filter(k=>/^[a-z]{2}:[\w.-]+$/.test(k)))];
+    incoming=keys.filter(k=>!saved.has(k));
+    const gone=keys.filter(k=>!BY[k]).length;
+    if(keys.length&&!incoming.length) showShare(`You already have all ${plural(keys.length,"place")} from this shared link in ★ Saved. ${closeBtn("OK")}`);
+    else if(incoming.length) showShare(`<span>A shared link has ${plural(keys.length,"saved place")}, ${incoming.length} new to you${gone?` (${gone} no longer listed)`:""}.</span><button type="button" class="btn on" data-sh="add">Add to my ★ Saved</button>${closeBtn("No thanks")}`);
+  }
+}
 
 // lightbox
 let lbK=null, lbI=0;
